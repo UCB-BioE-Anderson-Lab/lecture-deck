@@ -83,7 +83,9 @@ def first_section(deck_dir):
     if not os.path.isfile(lj):
         return None
     import re
-    m = re.search(r"""file\s*:\s*["']([^"']+)["']""", open(lj, encoding="utf-8").read())
+    # the key may be bare (file: "...") or quoted ("file": "..."), as a generated
+    # lecture.js writes it
+    m = re.search(r"""["']?file["']?\s*:\s*["']([^"']+)["']""", open(lj, encoding="utf-8").read())
     return os.path.join(deck_dir, m.group(1)) if m else None
 
 
