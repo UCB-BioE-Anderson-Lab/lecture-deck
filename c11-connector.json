@@ -1,0 +1,6 @@
+{
+  "name": "lecture-deck",
+  "what": "An HTML presentation engine for animated, narrated lecture decks: start a deck, preview it live in a browser that reloads as you edit, audit a section step by step, export slides and narrated PDFs, and vendor the engine into a project.",
+  "sharables": "sharables",
+  "docs": "CLAUDE.md"
+}
