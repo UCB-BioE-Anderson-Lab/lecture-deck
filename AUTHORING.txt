@@ -1,5 +1,5 @@
-LECTURE-DECK — how a deck is put together
-=========================================
+LECTURE-DECK: how a deck is put together
+========================================
 
 A deck is a folder of standalone HTML pages, one per section, plus a
 lecture.js that orders them.  deck.js turns each page into a slide show
