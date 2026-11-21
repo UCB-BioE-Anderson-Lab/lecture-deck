@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Builds &ndash; lecture-deck demo</title>
+<link rel="stylesheet" href="../../deck.css">
+</head>
+<body>
+<article class="slide" data-bg="section">
+  <h1>Builds</h1>
+  <template class="notes">A section divider.</template>
+  <template class="desc">An amber divider titled Builds.</template>
+</article>
+<article class="slide">
+  <h1>One click at a time</h1>
+  <ul>
+    <li data-build="1" data-note="The first click brings in the first line, with its own narration.">Each element with data-build appears on its click</li>
+    <li data-build="2" data-note="The second click brings in the second.">Each click may carry its own narration and description</li>
+    <li data-build="3" data-note="And a click with no note of its own keeps the slide's.">A click without one keeps the slide's</li>
+  </ul>
+  <template class="notes">A plain slide with three builds.</template>
+  <template class="desc">A bulleted list that grows by one line per click.</template>
+</article>
+<script src="../../deck.js" defer></script>
+<script src="lecture.js" defer></script>
+</body>
+</html>

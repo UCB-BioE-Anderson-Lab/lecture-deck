@@ -1,0 +1,12 @@
+#!/bin/sh
+# Serve this repository so its decks open in a browser and the tools can
+# drive them.  The tools' default root (tools/root.js) is this server.
+#
+#   bin/serve            -> http://127.0.0.1:8765/examples/demo/00-title.html
+#   bin/serve 9000       a different port; then DECK_ROOT=http://127.0.0.1:9000/
+#
+# Any static server works.  Decks are plain files and need nothing built.
+cd "$(dirname "$0")/.." || exit 1
+PORT=${1:-8765}
+echo "  serving $(pwd) at http://127.0.0.1:$PORT/"
+exec python3 -m http.server "$PORT" --bind 127.0.0.1

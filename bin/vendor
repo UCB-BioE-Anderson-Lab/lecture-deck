@@ -1,0 +1,73 @@
+#!/bin/bash
+# vendor -- copy the lecture-deck engine into a project that presents with it.
+#
+#     lecture-deck/bin/vendor <dest>            copy
+#     lecture-deck/bin/vendor <dest> --check    report drift, change nothing (exit 1 if any)
+#
+# <dest> is the directory that will hold deck.js, the one a section page
+# reaches with "../../deck.js".  For cloning-tutorials that is docs/lectures.
+#
+# WHY A COPY.  A deck is live teaching material; a CDN that is slow, blocked
+# on a campus network or caching an old commit takes the lecture down, and a
+# git submodule does not survive `mkdocs gh-deploy`.  So the engine is
+# vendored, same origin, and the copies are GENERATED: edit them here and
+# re-run this.  --check before a deploy, because a vendored copy nobody
+# verifies is two engines that agree only by luck.
+#
+# style/palette.css IS COPIED ONLY WHEN THE PROJECT HAS NONE.  It is the
+# theme, and a project that re-themes owns its copy; --check reports a
+# differing palette as information, never as drift.
+#
+# tools/deck-root.txt is the project's own (tools/root.js says what it is)
+# and is never touched.
+#
+# <dest>/lecture-deck.txt records which commit the copy came from.
+
+set -u
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEST="${1:?usage: vendor <dest> [--check]}"
+check_only=0; [ "${2:-}" = "--check" ] && check_only=1
+
+FILES="deck.js deck.css anim.js style/guide.html
+tools/root.js tools/check_section.js tools/pdf_capture.js tools/pdf_assemble.py
+tools/make_pdf.sh tools/trace_lineart.py tools/package.json"
+THEME="style/palette.css"
+
+if [ ! -d "$DEST" ]; then echo "  vendor: no directory $DEST" >&2; exit 2; fi
+DEST="$(cd "$DEST" && pwd)"
+[ "$DEST" = "$SRC" ] && { echo "  vendor: that is the engine itself" >&2; exit 2; }
+
+drift=0
+for rel in $FILES; do
+  if ! cmp -s "$SRC/$rel" "$DEST/$rel"; then
+    drift=1
+    if [ "$check_only" = "1" ]; then echo "  DRIFT  $rel"
+    else mkdir -p "$(dirname "$DEST/$rel")"; cp "$SRC/$rel" "$DEST/$rel"; fi
+  fi
+done
+if [ ! -e "$DEST/$THEME" ]; then
+  if [ "$check_only" = "1" ]; then echo "  DRIFT  $THEME (missing)"; drift=1
+  else mkdir -p "$DEST/style"; cp "$SRC/$THEME" "$DEST/$THEME"; fi
+elif ! cmp -s "$SRC/$THEME" "$DEST/$THEME"; then
+  echo "  note   $THEME differs from the default theme (the project's own; not drift)"
+fi
+
+REV=$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)
+DIRTY=$(git -C "$SRC" status --porcelain 2>/dev/null | grep -q . && echo " (with uncommitted changes)")
+if [ "$check_only" = "1" ]; then
+  if [ "$drift" = "1" ]; then
+    echo "  the vendored engine differs from $SRC. Run without --check to update."
+    exit 1
+  fi
+  echo "  in sync with $SRC @ $REV$DIRTY"
+  exit 0
+fi
+{
+  echo "Vendored from lecture-deck @ $REV$DIRTY by bin/vendor."
+  echo "These files are GENERATED; edit them in lecture-deck and re-run:"
+  echo "    <lecture-deck>/bin/vendor $(basename "$DEST")"
+  echo
+  for rel in $FILES; do echo "    $rel"; done
+  echo "    $THEME   (only when absent: the project's theme)"
+} > "$DEST/lecture-deck.txt"
+echo "  vendored $(echo $FILES | wc -w | tr -d ' ') file(s) from $SRC @ $REV$DIRTY"
