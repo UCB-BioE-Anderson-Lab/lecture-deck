@@ -1,0 +1,39 @@
+{
+  "schema": "clotho.sharable/1",
+  "id": "deck.pdf",
+  "type": "function",
+  "name": "Export a deck to PDF",
+  "description": "Export a lecture deck to two PDFs, one page per click: the slides, and the slides with the spoken narration set underneath each one.",
+  "phrases": [
+    "make a PDF of the slides",
+    "export the lecture with speaker notes",
+    "narrated PDF handout of the deck",
+    "print the talk one page per click"
+  ],
+  "noun": "deck",
+  "verb": "export",
+  "entry": "sh tools/make_pdf.sh",
+  "requires": [
+    {
+      "path": "tools/make_pdf.sh",
+      "note": "capture then assemble"
+    },
+    {
+      "path": "tools/pdf_capture.js",
+      "note": "drives Chrome, one vector page per step"
+    },
+    {
+      "path": "tools/pdf_assemble.py",
+      "note": "needs pypdf and reportlab"
+    }
+  ],
+  "returns": "two PDFs in the output directory (default ~/Downloads), named from lecture.js's title",
+  "examples": [
+    {
+      "input": [],
+      "output": "usage: make_pdf.sh <deck-dir> [outdir]",
+      "exit": 2
+    }
+  ],
+  "notes": "Arguments: <deck-dir> [outdir]; the deck must be served (tools/root.js, as for deck.audit). It installs puppeteer-core into a scratch directory on each run, so it needs the network the first time. Reduced motion is emulated and transitions killed so every page is a settled frame; a sequence whose go(i, false) does not jump straight to its end state prints a mid-tween frame. A note too long for the strip continues onto a second page of the same slide, and the run says which. The worked call is the usage error, for the same reason as deck.audit."
+}

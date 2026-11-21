@@ -25,7 +25,8 @@
 
 set -u
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEST="${1:?usage: vendor <dest> [--check]}"
+if [ -z "${1:-}" ]; then echo "usage: vendor <dest> [--check]" >&2; exit 2; fi
+DEST="$1"
 check_only=0; [ "${2:-}" = "--check" ] && check_only=1
 
 FILES="deck.js deck.css anim.js style/guide.html

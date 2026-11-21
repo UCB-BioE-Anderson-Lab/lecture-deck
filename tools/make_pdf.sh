@@ -10,7 +10,8 @@
 # puppeteer-core (installed into a scratch dir here if missing).
 set -e
 DIR=$(cd "$(dirname "$0")" && pwd)
-DECK=${1:?usage: make_pdf.sh <deck-dir> [outdir]}
+if [ -z "${1:-}" ]; then echo "usage: make_pdf.sh <deck-dir> [outdir]" >&2; exit 2; fi
+DECK=$1
 OUT=${2:-$HOME/Downloads}
 WORK=$(mktemp -d)
 cd "$WORK"

@@ -53,6 +53,23 @@ Arrow keys advance. **P** presenter view, **W** text channels, **S** speak, **G*
 section menu, **?** every key. `examples/demo/` is a complete three-section deck:
 a title, a slide with builds, and an animated line-art sequence.
 
+### Editing with live preview
+
+```bash
+bin/new-deck talks/01-my-talk "My Talk"     # a deck two levels below deck.js
+bin/preview talks/01-my-talk                 # opens it; reloads on every save
+bin/preview --status                         # running preview servers
+bin/preview --stop                           # stop them
+```
+
+`bin/preview` takes a page or a deck directory, starts a loopback server for the
+engine directory in the background (or reuses the one already running for it), opens
+the browser, prints the URL and **returns**, so an agent can call it and keep editing.
+The server injects a small live-reload script into the HTML it serves (never into the
+files): on any save under the root the page reloads and returns to the click it was
+showing. It works the same on a vendored copy, e.g.
+`bin/preview ~/Documents/GitHub/cloning-tutorials/docs/lectures/140L/04-chassis`.
+
 ## Repository map
 
 | Path | What it is |
@@ -65,7 +82,10 @@ a title, a slide with builds, and an animated line-art sequence.
 | `style/palette.pdf`, `style/_build_palette_pdf.py` | The palette demonstration sheet and the script that regenerates it. |
 | `AUTHORING.txt` | The detailed authoring manual, including the traps that render wrong without erroring. Read it before writing slides. |
 | `tools/` | Chrome-driven audit (`check_section.js`) and PDF export (`make_pdf.sh`, `pdf_capture.js`, `pdf_assemble.py`); `root.js` says where decks are served; `trace_lineart.py` turns a PNG into slide-scale SVG line art. |
-| `bin/serve` | Static server for this repo, port 8765. |
+| `bin/preview` | Live-reload preview: serve, open, return; `--status`, `--stop`. |
+| `bin/new-deck` | Start a deck: `lecture.js`, a title page, `seq/`. |
+| `bin/serve` | Plain static server for this repo, port 8765 (the tools' default root). |
+| `c11-connector.json`, `sharables/`, `CLAUDE.md` | This repo as a C11 toolkit world: five capability records (`deck.preview`, `deck.new`, `deck.audit`, `deck.pdf`, `deck.vendor`) an installation that mounts it can find and run. `CLAUDE.md` is the generic toolkit router. |
 | `bin/vendor` | Copies the engine into another project; `--check` reports drift. |
 | `examples/demo/` | The worked example deck. |
 
@@ -446,6 +466,12 @@ text view, the timer and speech persist across sections.
   temporal; step through the deck, and use `check_section.js` and its PNGs.
 - **Keep sequences honest:** every frame carries every `s` key still on screen, and
   `go(i, false)` must jump straight to the settled state (the PDF tools depend on it).
+- **To watch your edits, run `bin/preview <deck>` once and keep editing**; the page
+  follows. It returns immediately, so it is safe to call from a tool that waits.
+- **C11:** if an installation mounts this repo, the five `deck.*` records in
+  `sharables/` are the buttons (`c11 which "preview this deck"`, `c11 run deck.preview
+  <deck>`). Each record's `examples` are run and compared, so keep them reproducing
+  when you change a command's output; `notes` says how each one fails.
 
 ## Licence
 

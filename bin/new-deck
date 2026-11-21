@@ -1,0 +1,57 @@
+#!/bin/sh
+# new-deck: start a deck: lecture.js, a title page, and an empty seq/.
+#
+#     bin/new-deck <deck-dir> "<Deck title>"
+#
+# <deck-dir> must sit two levels below a directory holding deck.js, because
+# section pages load ../../deck.js: e.g. <engine>/talks/01-c11/.  Refuses an
+# existing directory rather than writing into it.  Then:
+#     bin/preview <deck-dir>
+set -e
+if [ -z "${1:-}" ] || [ -z "${2:-}" ]; then
+  echo "usage: new-deck <deck-dir> \"<Deck title>\"" >&2; exit 2
+fi
+DIR=$1; TITLE=$2
+PARENT=$(dirname "$DIR"); ENGINE=$(dirname "$PARENT")
+if [ ! -f "$ENGINE/deck.js" ]; then
+  echo "new-deck: no engine at $ENGINE/deck.js; a deck sits two levels below a directory holding deck.js (vendor it there first)" >&2
+  exit 1
+fi
+if [ -e "$DIR" ]; then echo "new-deck: $DIR already exists; not writing into it" >&2; exit 1; fi
+mkdir -p "$DIR/seq"
+# escape for a JS string and for HTML text
+JS=$(printf '%s' "$TITLE" | sed 's/\\/\\\\/g; s/"/\\"/g')
+HT=$(printf '%s' "$TITLE" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
+cat > "$DIR/lecture.js" <<JS
+/* Section order: the one place it lives.  kind: lecture | section. */
+window.LECTURE = {
+  title: "$JS",
+  course: "",
+  sections: [
+    { file: "00-title.html", title: "Title", kind: "lecture" }
+  ]
+};
+JS
+cat > "$DIR/00-title.html" <<HTML
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>$HT</title>
+<link rel="stylesheet" href="../../deck.css">
+</head>
+<body>
+<article class="slide" data-bg="lecture">
+  <h1>$HT</h1>
+  <template class="notes"></template>
+  <template class="desc">Title slide: $HT.</template>
+</article>
+<script src="../../deck.js" defer></script>
+<script src="../../anim.js" defer></script>
+<script src="lecture.js" defer></script>
+</body>
+</html>
+HTML
+echo "$DIR"

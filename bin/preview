@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""preview: serve a deck with live reload, open it in the browser, and return.
+
+    bin/preview <page.html | deck-dir>        start (or reuse) a server, open the page, print its URL
+    bin/preview <...> --no-open               the same without opening a browser
+    bin/preview --resolve <page | deck-dir>   which page and engine root it would use; serves nothing
+    bin/preview --status [<page | deck-dir>]  list running preview servers (or the one for that deck)
+    bin/preview --stop [<page | deck-dir>]    stop them (or the one for that deck)
+
+WHY IT RETURNS.  A server that holds the terminal cannot be started by anything that waits
+for a command to finish, which is how an agent or a C11 `run` calls things.  So the server
+runs detached, one per engine directory, and a second call for the same deck reuses it
+rather than starting another.  State lives in $TMPDIR/lecture-deck-preview/.
+
+LIVE RELOAD.  Every .html page the server sends gets a small script injected before
+</body>.  It listens on /__reload, which fires when any file under the root changes, and
+reloads the page.  Before reloading it notes the step the deck was on, and after the reload
+it returns there, so editing a slide on click 7 keeps you looking at click 7.  Mode
+(presenter, text) already survives through deck.js's own sessionStorage.
+
+WHAT IT SERVES.  The engine directory: the nearest ancestor of the page that holds deck.js.
+Section pages load ../../deck.js, so that directory contains everything a deck needs.
+--root overrides it.  Static files only, loopback only, no caching.
+
+Standard library only.
+"""
+import hashlib
+import http.server
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+STATE = os.path.join(tempfile.gettempdir(), "lecture-deck-preview")
+FIRST_PORT = 8770
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "site"}
+
+INJECT = b"""<script>/* lecture-deck preview: live reload, injected by bin/preview */
+(function(){
+  var K = "ldp:" + location.pathname;
+  addEventListener("load", function(){ setTimeout(function(){
+    var v = null; try { v = sessionStorage.getItem(K); sessionStorage.removeItem(K); } catch(e){}
+    var i = parseInt(v, 10);
+    if (i > 0 && window.Deck && Deck.length) Deck.goTo(Math.min(i, Deck.length - 1));
+  }, 0); });
+  var es = new EventSource("/__reload");
+  es.onmessage = function(){
+    try { if (window.Deck) sessionStorage.setItem(K, String(Deck.index)); } catch(e){}
+    location.reload();
+  };
+})();</script>
+"""
+
+
+def die(msg, code=2):
+    print("preview: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+# ---- resolving what to show ------------------------------------------------------------
+
+def engine_root(start):
+    d = start if os.path.isdir(start) else os.path.dirname(start)
+    d = os.path.abspath(d)
+    while True:
+        if os.path.isfile(os.path.join(d, "deck.js")):
+            return d
+        up = os.path.dirname(d)
+        if up == d:
+            return None
+        d = up
+
+
+def first_section(deck_dir):
+    """A deck directory opens on its first section, read out of its own lecture.js."""
+    lj = os.path.join(deck_dir, "lecture.js")
+    if not os.path.isfile(lj):
+        return None
+    import re
+    m = re.search(r"""file\s*:\s*["']([^"']+)["']""", open(lj, encoding="utf-8").read())
+    return os.path.join(deck_dir, m.group(1)) if m else None
+
+
+def resolve(target, root=None):
+    if not os.path.exists(target):
+        die("nothing at %s" % target)
+    page = target
+    if os.path.isdir(target):
+        page = first_section(target)
+        if not page:
+            die("%s has no lecture.js naming a first section; give a page instead" % target)
+    root = os.path.abspath(root) if root else engine_root(page)
+    if not root:
+        die("no deck.js above %s, so there is no engine to serve it with "
+            "(vendor one in, or pass --root)" % target)
+    rel = os.path.relpath(os.path.abspath(page), root)
+    if rel.startswith(".."):
+        die("%s is outside the root %s" % (page, root))
+    return root, rel.replace(os.sep, "/")
+
+
+# ---- state: one server per root ----------------------------------------------------------
+
+def state_path(root):
+    return os.path.join(STATE, hashlib.sha1(root.encode()).hexdigest()[:12] + ".json")
+
+
+def alive(st):
+    """Running AND answering for this root.  A pid alone can be a reused number."""
+    try:
+        os.kill(st["pid"], 0)
+    except (OSError, KeyError):
+        return False
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/__lecture_deck_preview" % st["port"],
+                                    timeout=1.5) as r:
+            return json.load(r).get("root") == st["root"]
+    except Exception:
+        return False
+
+
+def all_states():
+    out = []
+    if os.path.isdir(STATE):
+        for f in sorted(os.listdir(STATE)):
+            if f.endswith(".json"):
+                p = os.path.join(STATE, f)
+                try:
+                    st = json.load(open(p))
+                except Exception:
+                    os.remove(p)
+                    continue
+                if alive(st):
+                    out.append(st)
+                else:
+                    os.remove(p)        # a dead entry is not a server; do not report it as one
+    return out
+
+
+def free_port():
+    for p in range(FIRST_PORT, FIRST_PORT + 60):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", p))
+                return p
+            except OSError:
+                continue
+    die("no free port in %d-%d" % (FIRST_PORT, FIRST_PORT + 59))
+
+
+def ensure_server(root):
+    sp = state_path(root)
+    if os.path.isfile(sp):
+        try:
+            st = json.load(open(sp))
+            if alive(st):
+                return st, True
+        except Exception:
+            pass
+    os.makedirs(STATE, exist_ok=True)
+    port = free_port()
+    log = open(os.path.join(STATE, os.path.basename(sp)[:-5] + ".log"), "ab")
+    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--serve", root,
+                             "--port", str(port)],
+                            stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                            start_new_session=True)
+    st = {"pid": proc.pid, "port": port, "root": root, "started": int(time.time())}
+    for _ in range(50):
+        if alive(st):
+            json.dump(st, open(sp, "w"))
+            return st, False
+        if proc.poll() is not None:
+            break
+        time.sleep(0.1)
+    die("the server did not come up; its log is %s" % log.name, 1)
+
+
+# ---- the server ------------------------------------------------------------------------
+
+def signature(root):
+    """Changes when any served file changes: newest mtime, plus the count for deletions."""
+    newest, n = 0.0, 0
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not d.startswith(".")]
+        for f in fns:
+            try:
+                m = os.stat(os.path.join(dp, f)).st_mtime
+            except OSError:
+                continue
+            n += 1
+            newest = max(newest, m)
+    return (newest, n)
+
+
+class Watcher(threading.Thread):
+    daemon = True
+
+    def __init__(self, root):
+        super().__init__()
+        self.root, self.gen = root, 0
+        self.cond = threading.Condition()
+
+    def run(self):
+        sig = signature(self.root)
+        while True:
+            time.sleep(0.4)
+            s = signature(self.root)
+            if s != sig:
+                sig = s
+                time.sleep(0.15)                # let an editor finish writing
+                sig = signature(self.root)
+                with self.cond:
+                    self.gen += 1
+                    self.cond.notify_all()
+
+
+def make_handler(root, watcher):
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=root, **k)
+
+        def log_message(self, *a):
+            pass
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0].split("#", 1)[0]
+            if path == "/__lecture_deck_preview":
+                body = json.dumps({"root": root}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path == "/__reload":
+                return self.events()
+            fs = self.translate_path(path)
+            if os.path.isdir(fs):
+                fs = os.path.join(fs, "index.html")
+            if fs.endswith(".html") and os.path.isfile(fs):
+                data = open(fs, "rb").read()
+                i = data.lower().rfind(b"</body>")
+                data = data[:i] + INJECT + data[i:] if i >= 0 else data + INJECT
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            return super().do_GET()
+
+        def events(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            with watcher.cond:
+                seen = watcher.gen
+            try:
+                while True:
+                    with watcher.cond:
+                        watcher.cond.wait(timeout=15)
+                        g = watcher.gen
+                    if g != seen:
+                        self.wfile.write(b"data: reload\n\n")
+                        self.wfile.flush()
+                        return
+                    self.wfile.write(b": keepalive\n\n")   # also how a closed tab is noticed
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+    return H
+
+
+def serve(root, port):
+    watcher = Watcher(root)
+    watcher.start()
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), make_handler(root, watcher))
+    srv.daemon_threads = True
+    srv.serve_forever()
+
+
+# ---- the command -------------------------------------------------------------------------
+
+def open_browser(url):
+    cmd = ["open", url] if sys.platform == "darwin" else ["xdg-open", url]
+    try:
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except Exception as e:
+        print("preview: could not open a browser (%s); open the URL yourself" % e,
+              file=sys.stderr)
+
+
+def main(argv):
+    args, opts = [], {}
+    it = iter(argv)
+    for a in it:
+        if a in ("--serve", "--root", "--port"):
+            opts[a] = next(it, None)
+        elif a.startswith("--"):
+            opts[a] = True
+        else:
+            args.append(a)
+
+    if "--serve" in opts:
+        return serve(opts["--serve"], int(opts["--port"]))
+
+    if "--status" in opts or "--stop" in opts:
+        want = resolve(args[0], opts.get("--root"))[0] if args else None
+        states = [s for s in all_states() if want is None or s["root"] == want]
+        if not states:
+            print("no preview server running" + (" for %s" % want if want else ""))
+            return 0
+        for s in states:
+            url = "http://127.0.0.1:%d/" % s["port"]
+            if "--stop" in opts:
+                os.kill(s["pid"], signal.SIGTERM)
+                try:
+                    os.remove(state_path(s["root"]))
+                except OSError:
+                    pass
+                print("stopped  %s  %s" % (url, s["root"]))
+            else:
+                print("running  %s  %s" % (url, s["root"]))
+        return 0
+
+    if len(args) != 1:
+        die("usage: preview <page.html | deck-dir> [--no-open] [--root DIR] "
+            "| --resolve <...> | --status | --stop")
+    root, rel = resolve(args[0], opts.get("--root"))
+    if "--resolve" in opts:
+        print(rel)
+        print("preview: served from %s" % root, file=sys.stderr)
+        return 0
+    st, reused = ensure_server(root)
+    url = "http://127.0.0.1:%d/%s" % (st["port"], rel)
+    if "--no-open" not in opts:
+        open_browser(url)
+    print(url)
+    print("preview: %s server for %s; reloads on save; stop with: bin/preview --stop %s"
+          % ("reusing the" if reused else "started a", root, args[0]), file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]) or 0)

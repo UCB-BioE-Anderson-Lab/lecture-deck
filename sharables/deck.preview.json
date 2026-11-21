@@ -1,0 +1,36 @@
+{
+  "schema": "clotho.sharable/1",
+  "id": "deck.preview",
+  "type": "function",
+  "name": "Preview a deck live",
+  "description": "Open a lecture deck or one of its section pages in the browser from a local server that reloads the page whenever a file is saved, returning to the click you were on. Starts the server in the background (or reuses the one already running for that deck) and returns its URL, so it can be called and left running while slides are edited.",
+  "phrases": [
+    "preview this deck in the browser",
+    "open the slides and reload them as I edit",
+    "start a server for the lecture and launch the page",
+    "show me this section of the talk live",
+    "live reload a slide deck while editing",
+    "which preview servers are running",
+    "stop the deck preview server"
+  ],
+  "noun": "deck",
+  "verb": "preview",
+  "entry": "bin/preview",
+  "requires": [
+    {
+      "path": "bin/preview",
+      "note": "the server and the launcher; Python standard library only"
+    }
+  ],
+  "returns": "the page URL on stdout (server note on stderr). --no-open skips the browser; --resolve prints the page it would open and serves nothing; --status lists running servers; --stop [deck] stops them",
+  "examples": [
+    {
+      "input": [
+        "--resolve",
+        "examples/demo"
+      ],
+      "output": "examples/demo/00-title.html"
+    }
+  ],
+  "notes": "Takes a page or a deck directory (a directory opens on the first section in its lecture.js). It serves the ENGINE directory, the nearest ancestor holding deck.js, so a page with no deck.js above it is refused, exit 2. One server per engine directory, on loopback from port 8770 up; state in $TMPDIR/lecture-deck-preview/, and a dead entry there is cleared rather than reported as running. The reload script is injected into served HTML only, never written to disk. It watches every file under the root, so a large root (a whole site) polls more slowly; it skips .git, node_modules, site/ and dot-directories. Opening the browser uses `open` (macOS) or `xdg-open`; if that fails the URL is still printed and the server still runs."
+}
