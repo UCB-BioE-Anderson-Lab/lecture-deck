@@ -2,13 +2,14 @@
   "schema": "clotho.sharable/1",
   "id": "deck.vendor",
   "type": "function",
-  "name": "Vendor the deck engine into a project",
-  "description": "Copy the lecture-deck engine (deck.js, deck.css, anim.js, the style guide and the audit and PDF tools) into another project so its decks run from its own site, or with --check report whether that project's copy has drifted from this one.",
+  "name": "Vendor a lecture-deck tool set into a project",
+  "description": "Copy a lecture-deck tool set into another project so it runs from that project's own site, or with --check report whether that project's copy has drifted from this one. Two sets: deck (deck.js, deck.css, anim.js, the style guide, the audit and PDF tools) and review (review.js, review.css, the exam-review question browser).",
   "phrases": [
     "install the slide engine in another repo",
     "update the vendored lecture engine",
     "has the project's copy of deck.js drifted",
-    "sync lecture-deck into cloning-tutorials"
+    "sync lecture-deck into cloning-tutorials",
+    "update the vendored exam review app"
   ],
   "noun": "engine",
   "verb": "vendor",
@@ -23,9 +24,9 @@
   "examples": [
     {
       "input": [],
-      "output": "usage: vendor <dest> [--check]",
+      "output": "usage: vendor <dest> [--set deck|review] [--check]",
       "exit": 2
     }
   ],
-  "notes": "WRITES INTO ANOTHER REPOSITORY unless --check is passed, so from an installation that only mounts this world, run --check and propose the copy. <dest> is the directory that will hold deck.js; decks go two levels below it. style/palette.css is copied only when the project has none (it is the project's theme) and a differing one is reported as a note, never drift; tools/deck-root.txt is never touched. It writes lecture-deck.txt naming the source commit, marked as having uncommitted changes when it does. cloning-tutorials wraps this as docs/lectures/sync-engine.sh."
+  "notes": "WRITES INTO ANOTHER REPOSITORY unless --check is passed, so from an installation that only mounts this world, run --check and propose the copy. Each set has its own <dest>: for deck it is the directory that will hold deck.js, with decks two levels below it; for review it is the directory that will hold review.js, with each exam two levels below it. style/palette.css (deck only) is copied only when the project has none (it is the project's theme) and a differing one is reported as a note, never drift; tools/deck-root.txt is never touched. It writes lecture-deck.txt naming the source commit, marked as having uncommitted changes when it does. cloning-tutorials wraps the two sets as docs/lectures/sync-engine.sh and docs/exam_review/sync-review.sh."
 }

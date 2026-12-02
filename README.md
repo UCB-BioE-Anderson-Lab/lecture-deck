@@ -23,6 +23,11 @@ and slides with narration underneath). Animated line art is first-class:
 `anim.js` (`window.DeckArt`) drives drawings that fade, tween and draw themselves
 click by click. Nothing is compiled; any static file server serves a deck.
 
+Beside the deck engine the repo holds one other teaching tool, vendored the same
+way: **the review app** (`review.js`), which walks a course's exam-review question
+bank and puts a single question on the projector at room type. See
+[The review app](#the-review-app).
+
 ---
 
 ## Contents
@@ -38,7 +43,8 @@ click by click. Nothing is compiled; any static file server serves a deck.
 9. [The style guide](#the-style-guide)
 10. [Tools: audit and PDF](#tools-audit-and-pdf)
 11. [Presenting](#presenting)
-12. [Notes for an LLM working on this repo](#notes-for-an-llm-working-on-this-repo)
+12. [The review app](#the-review-app)
+13. [Notes for an LLM working on this repo](#notes-for-an-llm-working-on-this-repo)
 
 ---
 
@@ -85,8 +91,9 @@ showing. It works the same on a vendored copy, e.g.
 | `bin/preview` | Live-reload preview: serve, open, return; `--status`, `--stop`. |
 | `bin/new-deck` | Start a deck: `lecture.js`, a title page, `seq/`. |
 | `bin/serve` | Plain static server for this repo, port 8765 (the tools' default root). |
-| `c11-connector.json`, `sharables/`, `CLAUDE.md` | This repo as a C11 toolkit world: five capability records (`deck.preview`, `deck.new`, `deck.audit`, `deck.pdf`, `deck.vendor`) an installation that mounts it can find and run. `CLAUDE.md` is the generic toolkit router. |
-| `bin/vendor` | Copies the engine into another project; `--check` reports drift. |
+| `c11-connector.json`, `sharables/`, `CLAUDE.md` | This repo as a C11 toolkit world: six capability records (`deck.preview`, `deck.new`, `deck.audit`, `deck.pdf`, `deck.vendor`, `review.app`) an installation that mounts it can find and run. `CLAUDE.md` is the generic toolkit router. |
+| `bin/vendor` | Copies a tool set into another project; `--set deck` (the default) or `--set review`, `--check` reports drift. |
+| `review.js`, `review.css` | The exam-review question browser: a course's question bank, one question at a time, with a presenter mode for the projector. Not a deck; see [The review app](#the-review-app). |
 | `examples/demo/` | The worked example deck. |
 
 ## Writing a deck
@@ -271,6 +278,9 @@ git clone https://github.com/UCB-BioE-Anderson-Lab/lecture-deck ~/Documents/GitH
 ~/Documents/GitHub/lecture-deck/bin/vendor path/to/engine-dir --check   # before a deploy
 ```
 
+`vendor` carries one **set** at a time. `--set deck` is the default and is the slide
+engine; `--set review` is the review app, into a directory of its own.
+
 `vendor` copies `deck.js`, `deck.css`, `anim.js`, `style/guide.html` and the generic
 tools, and writes `lecture-deck.txt` naming the commit. **The copies are generated:
 edit them here and re-vendor, never in the project.** Two files belong to the project
@@ -279,7 +289,8 @@ can re-theme) and `tools/deck-root.txt` (where that project serves its decks).
 `--check` exits 1 on drift and 0 when in sync.
 
 cloning-tutorials wraps this as `docs/lectures/sync-engine.sh`, with its engine
-directory at `docs/lectures` and its decks at `docs/lectures/140L/NN-name/`.
+directory at `docs/lectures` and its decks at `docs/lectures/140L/NN-name/`, and as
+`docs/exam_review/sync-review.sh` for the review app.
 
 ## Changing styles
 
@@ -451,6 +462,57 @@ text view, the timer and speech persist across sections.
 | F or shift-Esc | full screen |
 | Esc | close an overlay, leave full screen, back to the slide |
 | ? | key list |
+
+## The review app
+
+`review.js` and `review.css` are the second thing this repo makes: a browser page
+that walks a course's **exam-review question bank**. It is not a deck and shares no
+code with `deck.js`; it is here because it is the same kind of thing — a tool a
+course vendors and does not edit — and it is vendored by the same script.
+
+**The split.** The app knows nothing about any course. It fetches two files relative
+to the page that loads it and renders whatever is in them:
+
+| File | What it holds |
+|---|---|
+| `./data/topics_flat.json` | the topics: `topic_slug`, `title`, `path` (the first element is the area), `scope` |
+| `./data/question_bank.json` | `{ topic_slug: [ { slug, question, choices, answer, explanation } ] }` |
+
+Those two files, the `index.html` that loads the app, and whatever the bank is
+written from all belong to the **course** repository. In cloning-tutorials that is
+`docs/exam_review/<course>/<exam>/`, and the course's page reaches the app with
+`../../review.js`.
+
+A page is the whole of it:
+
+```html
+<link rel="stylesheet" href="../../review.css" />
+<div id="biocad-review-app"></div>
+<script type="module" src="../../review.js"></script>
+```
+
+**Two views.** The **home view** is three columns — topics, the topic's scope, and
+one question with its options — sized for reading at a desk. **Presenter mode** is
+for showing a question to a room: full screen, projector type, question and options
+on the left, explanation on the right, each scrolling on its own so a long
+explanation never pushes the options off the bottom mid-answer.
+
+| Key | |
+|---|---|
+| `1`–`9`, `0` | pick a topic |
+| `N`, `P` | next / previous question |
+| a letter | answer, and reveal the explanation |
+| `F` | enter presenter mode (or the **Present** button) |
+| `Esc` | leave it |
+| `+`, `-` | size the type for the room; remembered |
+
+The scale is one number, `--present-root`, set on `<html>`; every rem in
+`review.css` follows it, so the question, the options and the explanation grow
+together. Presenter mode asks the browser for full screen, and **leaving full screen
+leaves presenter mode** — the browser swallows `Esc` to exit its own full screen, so
+without that the page would strand in the room view with the chrome back.
+
+`?selftest=1` loads the bank, asserts over it, and reports in the console.
 
 ## Notes for an LLM working on this repo
 

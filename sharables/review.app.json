@@ -1,0 +1,36 @@
+{
+  "schema": "clotho.sharable/1",
+  "id": "review.app",
+  "type": "function",
+  "name": "The exam-review question browser",
+  "description": "A browser page that walks a course's exam-review question bank: topics down the left, the topic's scope beside them, and one multiple-choice question at a time with its explanation revealed on answering, plus a presenter mode that fills the screen at projector type for showing a question to a room. It is the tool only; the questions, the topics and the page that loads it belong to the course.",
+  "phrases": [
+    "show the exam review questions",
+    "the final review app",
+    "present a review question to the class",
+    "the question browser for exam prep",
+    "put a review quiz on the projector"
+  ],
+  "noun": "review",
+  "verb": "show",
+  "entry": "review.js",
+  "requires": [
+    {
+      "path": "review.js",
+      "note": "the app, loaded as a module by the course's index.html"
+    },
+    {
+      "path": "review.css",
+      "note": "its styles, including presenter mode"
+    }
+  ],
+  "returns": "a rendered page; nothing is written and nothing is scored or recorded",
+  "examples": [
+    {
+      "input": [],
+      "output": "not a command: a course page loads it with <script type=\"module\" src=\"../../review.js\">",
+      "exit": 0
+    }
+  ],
+  "notes": "THE COURSE SUPPLIES THE DATA. review.js fetches ./data/topics_flat.json and ./data/question_bank.json relative to the page that loads it, and knows nothing else about any course; vendor it with deck.vendor --set review. Keys: 1-9 and 0 pick a topic, N and P move between questions, a letter answers, F enters presenter mode and Escape leaves it, + and - size the type for the room (remembered in localStorage). Presenter mode asks the browser for full screen, and leaving full screen leaves presenter mode. ?selftest=1 loads the bank and asserts over it in the console. Live in cloning-tutorials at docs/exam_review/<course>/<exam>/."
+}

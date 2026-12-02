@@ -1,6 +1,6 @@
 # lecture-deck
 
-**An HTML presentation engine for animated, narrated lecture decks: start a deck, preview it live in a browser that reloads as you edit, audit a section step by step, export slides and narrated PDFs, and vendor the engine into a project.** A session opened here is this toolkit's agent: working on it, or using it.
+**An HTML presentation engine for animated, narrated lecture decks: start a deck, preview it live in a browser that reloads as you edit, audit a section step by step, export slides and narrated PDFs, and vendor the engine into a project. It also holds the exam-review question browser, the same kind of thing for a course's question bank, vendored the same way.** A session opened here is this toolkit's agent: working on it, or using it.
 
 ## Using it on its own
 

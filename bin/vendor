@@ -1,11 +1,20 @@
 #!/bin/bash
 # vendor -- copy the lecture-deck engine into a project that presents with it.
 #
-#     lecture-deck/bin/vendor <dest>            copy
-#     lecture-deck/bin/vendor <dest> --check    report drift, change nothing (exit 1 if any)
+#     lecture-deck/bin/vendor <dest>                     copy the deck engine
+#     lecture-deck/bin/vendor <dest> --set review        copy the review app instead
+#     lecture-deck/bin/vendor <dest> --check             report drift, change nothing (exit 1 if any)
 #
-# <dest> is the directory that will hold deck.js, the one a section page
-# reaches with "../../deck.js".  For cloning-tutorials that is docs/lectures.
+# <dest> is the directory that will hold the copied files.  For the deck set
+# that is the directory a section page reaches with "../../deck.js"; in
+# cloning-tutorials, docs/lectures.  For the review set it is the directory an
+# exam page reaches with "../../review.js"; there, docs/exam_review.
+#
+# TWO SETS, ONE REPOSITORY.  review.js is the exam-review question browser and
+# has nothing to do with slides, but it is the same kind of thing as deck.js --
+# a tool a course vendors and does not edit -- and it is vendored into a
+# different directory of the same project.  Hence a named set rather than a
+# second script that would duplicate the drift check.
 #
 # WHY A COPY.  A deck is live teaching material; a CDN that is slow, blocked
 # on a campus network or caching an old commit takes the lecture down, and a
@@ -25,14 +34,35 @@
 
 set -u
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [ -z "${1:-}" ]; then echo "usage: vendor <dest> [--check]" >&2; exit 2; fi
+if [ -z "${1:-}" ]; then echo "usage: vendor <dest> [--set deck|review] [--check]" >&2; exit 2; fi
 DEST="$1"
-check_only=0; [ "${2:-}" = "--check" ] && check_only=1
+shift
+check_only=0
+SET=deck
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check) check_only=1 ;;
+    --set) shift; SET="${1:-}" ;;
+    --set=*) SET="${1#--set=}" ;;
+    *) echo "  vendor: unknown argument $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
-FILES="deck.js deck.css anim.js style/guide.html
+case "$SET" in
+  deck)
+    FILES="deck.js deck.css anim.js style/guide.html
 tools/root.js tools/check_section.js tools/pdf_capture.js tools/pdf_assemble.py
 tools/make_pdf.sh tools/trace_lineart.py tools/package.json"
-THEME="style/palette.css"
+    THEME="style/palette.css"
+    ;;
+  review)
+    FILES="review.js review.css"
+    THEME=""
+    ;;
+  *)
+    echo "  vendor: no such set '$SET' (deck, review)" >&2; exit 2 ;;
+esac
 
 if [ ! -d "$DEST" ]; then echo "  vendor: no directory $DEST" >&2; exit 2; fi
 DEST="$(cd "$DEST" && pwd)"
@@ -46,13 +76,16 @@ for rel in $FILES; do
     else mkdir -p "$(dirname "$DEST/$rel")"; cp "$SRC/$rel" "$DEST/$rel"; fi
   fi
 done
-if [ ! -e "$DEST/$THEME" ]; then
+if [ -z "$THEME" ]; then
+  :
+elif [ ! -e "$DEST/$THEME" ]; then
   if [ "$check_only" = "1" ]; then echo "  DRIFT  $THEME (missing)"; drift=1
   else mkdir -p "$DEST/style"; cp "$SRC/$THEME" "$DEST/$THEME"; fi
 elif ! cmp -s "$SRC/$THEME" "$DEST/$THEME"; then
   echo "  note   $THEME differs from the default theme (the project's own; not drift)"
 fi
 
+SETARG=""; [ "$SET" != "deck" ] && SETARG=" --set $SET"
 REV=$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)
 DIRTY=$(git -C "$SRC" status --porcelain 2>/dev/null | grep -q . && echo " (with uncommitted changes)")
 if [ "$check_only" = "1" ]; then
@@ -66,9 +99,9 @@ fi
 {
   echo "Vendored from lecture-deck @ $REV$DIRTY by bin/vendor."
   echo "These files are GENERATED; edit them in lecture-deck and re-run:"
-  echo "    <lecture-deck>/bin/vendor $(basename "$DEST")"
+  echo "    <lecture-deck>/bin/vendor $(basename "$DEST")$SETARG"
   echo
   for rel in $FILES; do echo "    $rel"; done
-  echo "    $THEME   (only when absent: the project's theme)"
+  [ -n "$THEME" ] && echo "    $THEME   (only when absent: the project's theme)"
 } > "$DEST/lecture-deck.txt"
 echo "  vendored $(echo $FILES | wc -w | tr -d ' ') file(s) from $SRC @ $REV$DIRTY"
